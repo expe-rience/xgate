@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>xgate: scoped, short-lived, audited access for AI agents</title>
+<meta name="description" content="xgate is an open-source execution boundary for AI agents. Instead of a standing key, an agent gets a certificate for one action, for about a minute, once, with a tamper-evident audit trail. Pre-alpha, unaudited.">
+<meta property="og:title" content="xgate: scoped, short-lived, audited access for AI agents">
+<meta property="og:description" content="Give an AI agent one action for one minute, not a standing key. Open source, Go, pre-alpha.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Cpath d='M9 8l14 16M23 8L9 24' stroke='white' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#fafaf7; --surface:#ffffff; --ink:#1b1f23; --muted:#5b6670; --line:#e3e1d9;
+  --accent:#0f766e; --accent-ink:#ffffff; --warn-bg:#fff7e6; --warn-line:#e7b45a; --warn-ink:#6b4a0a;
+  --term-bg:#10161c; --term-ink:#d6e2ea; --ok:#5fd7a1; --no:#ff8f8f; --dim:#7d8f9c;
+  --d-box:#ffffff; --d-line:#9aa5ad; --d-ink:#1b1f23; --d-ok:#0f766e; --d-no:#b42318; --d-human:#7a4fd0;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1317; --surface:#151c22; --ink:#e8eef2; --muted:#9aa8b3; --line:#26323b;
+    --accent:#2dd4bf; --accent-ink:#06201d; --warn-bg:#2a2210; --warn-line:#8a6a22; --warn-ink:#f0d9a0;
+    --d-box:#151c22; --d-line:#5d6d78; --d-ink:#e8eef2; --d-ok:#2dd4bf; --d-no:#ff8f8f; --d-human:#b79cff;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1317; --surface:#151c22; --ink:#e8eef2; --muted:#9aa8b3; --line:#26323b;
+  --accent:#2dd4bf; --accent-ink:#06201d; --warn-bg:#2a2210; --warn-line:#8a6a22; --warn-ink:#f0d9a0;
+  --d-box:#151c22; --d-line:#5d6d78; --d-ink:#e8eef2; --d-ok:#2dd4bf; --d-no:#ff8f8f; --d-human:#b79cff;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+header{border-bottom:1px solid var(--line);position:sticky;top:0;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);z-index:5}
+nav{display:flex;align-items:center;gap:20px;height:58px}
+nav .brand{font-weight:700;font-size:19px;letter-spacing:-.01em;color:var(--ink);text-decoration:none;margin-right:auto}
+nav .brand span{color:var(--accent)}
+nav a.l{color:var(--muted);text-decoration:none;font-size:14.5px}
+nav a.l:hover{color:var(--ink)}
+.btn{display:inline-block;background:var(--accent);color:var(--accent-ink);padding:10px 18px;border-radius:8px;font-weight:600;text-decoration:none;font-size:15px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:hover{filter:brightness(1.07)}
+.hero{padding:72px 0 48px}
+.tag{display:inline-block;font-size:13px;color:var(--warn-ink);background:var(--warn-bg);border:1px solid var(--warn-line);padding:3px 10px;border-radius:99px;margin-bottom:18px}
+h1{font-size:clamp(32px,5.4vw,54px);line-height:1.08;letter-spacing:-.025em;margin:0 0 18px;max-width:20ch}
+.lede{font-size:clamp(17px,2.2vw,20px);color:var(--muted);max-width:60ch;margin:0 0 28px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+section{padding:44px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(24px,3.4vw,32px);letter-spacing:-.015em;margin:0 0 10px}
+.sub{color:var(--muted);max-width:62ch;margin:0 0 26px}
+.grid{display:grid;gap:16px}
+.g3{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 18px 16px}
+.card h3{margin:0 0 6px;font-size:17px}
+.card p{margin:0;color:var(--muted);font-size:15px}
+.card .k{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--accent);letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:10px}
+.diagram{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;overflow-x:auto}
+.diagram svg{display:block;width:100%;min-width:760px;height:auto}
+.diagram text{fill:var(--d-ink);font:13px system-ui,sans-serif}
+.diagram .small{font-size:11.5px;fill:var(--muted)}
+.diagram .box{fill:var(--d-box);stroke:var(--d-line);stroke-width:1.4}
+.diagram .line{stroke:var(--d-line);stroke-width:1.6;fill:none}
+.diagram .ok{stroke:var(--d-ok)} .diagram .okt{fill:var(--d-ok);font-weight:600}
+.diagram .no{stroke:var(--d-no);stroke-dasharray:5 4} .diagram .not{fill:var(--d-no);font-weight:600}
+.diagram .hu{stroke:var(--d-human)} .diagram .hut{fill:var(--d-human);font-weight:600}
+.term{background:var(--term-bg);color:var(--term-ink);border-radius:12px;padding:18px 20px;overflow-x:auto;font:13.5px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border:1px solid #1e2a33}
+.term .c{color:var(--dim)} .term .g{color:var(--ok)} .term .r{color:var(--no)} .term .p{color:#8ab4ff}
+pre.term{margin:0;white-space:pre}
+.two{display:grid;gap:22px;grid-template-columns:1fr}
+@media(min-width:860px){.two{grid-template-columns:1fr 1fr}}
+.warn{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink);border-radius:12px;padding:18px 20px}
+.warn h3{margin:0 0 8px;font-size:17px}
+.warn ul{margin:8px 0 0 18px;padding:0}
+.warn li{margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:15px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);background:color-mix(in srgb,var(--surface) 70%,var(--bg))}
+tr:last-child td{border-bottom:0}
+.pill{font-size:12.5px;border-radius:99px;padding:2px 9px;border:1px solid var(--line);white-space:nowrap}
+.pill.done{color:var(--accent);border-color:var(--accent)}
+.pill.open{color:var(--warn-ink);background:var(--warn-bg);border-color:var(--warn-line)}
+.tblwrap{overflow-x:auto}
+code{font:0.92em ui-monospace,SFMono-Regular,Menlo,monospace;background:color-mix(in srgb,var(--surface) 60%,var(--line));padding:1px 6px;border-radius:5px}
+footer{border-top:1px solid var(--line);padding:28px 0 44px;color:var(--muted);font-size:14px}
+footer .wrap{display:flex;gap:18px;flex-wrap:wrap;justify-content:space-between}
+@media(max-width:560px){nav a.l{display:none}.hero{padding-top:44px}table{min-width:520px}.diagram::before{content:'Swipe sideways to see the whole flow →';display:block;font-size:12px;color:var(--muted);margin-bottom:6px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><nav>
+  <a class="brand" href="#top">x<span>gate</span></a>
+  <a class="l" href="#how">How it works</a>
+  <a class="l" href="#demo">Demo</a>
+  <a class="l" href="#limits">Limits</a>
+  <a class="l" href="#roadmap">Roadmap</a>
+  <a class="btn" href="https://github.com/expe-rience/xgate">GitHub</a>
+</nav></div></header>
+
+<main id="top">
+<div class="wrap hero">
+  <span class="tag">Pre-alpha. Not independently audited. Don't protect anything real with it.</span>
+  <h1>Give an AI agent one action, not a standing key.</h1>
+  <p class="lede">xgate is an open-source execution boundary for AI agents. An agent asks a policy engine for permission, and gets a certificate that works for that one action, for about a minute, once. Every decision is logged in a tamper-evident audit trail.</p>
+  <div class="cta">
+    <a class="btn" href="https://github.com/expe-rience/xgate">View on GitHub</a>
+    <a class="btn ghost" href="#demo">See what it does</a>
+    <a class="btn ghost" href="https://github.com/expe-rience/xgate/issues/new?template=agent_feedback.md">Tell me what's missing</a>
+  </div>
+</div>
+
+<section id="problem"><div class="wrap">
+  <h2>The problem</h2>
+  <p class="sub">Agents that touch real systems usually get broad, long-lived credentials. If the agent is tricked by a prompt injection in an email, a web page or a log line, the attacker inherits everything the agent could do.</p>
+  <div class="grid g3">
+    <div class="card"><span class="k">Today</span><h3>A standing key</h3><p>The agent holds SSH or cloud credentials all the time. A hijacked agent can do anything those credentials allow.</p></div>
+    <div class="card"><span class="k">With xgate</span><h3>One action, one minute</h3><p>Each request is checked against a policy. If it's allowed, the agent gets a credential for exactly that action that expires quickly and works once.</p></div>
+    <div class="card"><span class="k">Result</span><h3>A bounded blast radius</h3><p>A fooled agent can only do what it was already allowed to ask for, for a minute, fully logged. xgate limits damage. It does not stop prompt injection.</p></div>
+  </div>
+</div></section>
+
+<section id="how"><div class="wrap">
+  <h2>How it works</h2>
+  <p class="sub">The agent never touches a key. The policy engine decides, a human can be required for risky actions, and the daemon on the target machine enforces the result.</p>
+  <div class="diagram">
+  <svg viewBox="0 0 980 360" role="img" aria-label="Flow: agent asks the policy engine; allowed requests get a one-action certificate that xgated enforces on the target; denied requests get nothing; risky requests wait for a human approval; every decision is written to a signed hash-chained audit log.">
+    <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--d-line)"/></marker></defs>
+    <rect class="box" x="20" y="130" width="150" height="70" rx="10"/>
+    <text x="95" y="160" text-anchor="middle" font-weight="600">AI agent</text>
+    <text class="small" x="95" y="180" text-anchor="middle">no standing key</text>
+
+    <rect class="box" x="300" y="130" width="170" height="70" rx="10"/>
+    <text x="385" y="160" text-anchor="middle" font-weight="600">Policy engine</text>
+    <text class="small" x="385" y="180" text-anchor="middle">default deny</text>
+
+    <rect class="box" x="640" y="130" width="150" height="70" rx="10"/>
+    <text x="715" y="160" text-anchor="middle" font-weight="600">xgated</text>
+    <text class="small" x="715" y="180" text-anchor="middle">on the target machine</text>
+
+    <rect class="box" x="830" y="130" width="130" height="70" rx="10"/>
+    <text x="895" y="160" text-anchor="middle" font-weight="600">One command</text>
+    <text class="small" x="895" y="180" text-anchor="middle">runs, no shell</text>
+
+    <path class="line" d="M170 165H298" marker-end="url(#a)"/>
+    <text class="small" x="234" y="155" text-anchor="middle">"restart nginx"</text>
+
+    <path class="line ok" d="M470 165H638" marker-end="url(#a)"/>
+    <text class="okt" x="554" y="152" text-anchor="middle">allowed</text>
+    <text class="small" x="554" y="186" text-anchor="middle">cert: 1 action, ~60s, once</text>
+
+    <path class="line" d="M790 165H828" marker-end="url(#a)"/>
+
+    <path class="line no" d="M385 200V262" marker-end="url(#a)"/>
+    <rect class="box" x="300" y="264" width="170" height="52" rx="10" style="stroke:var(--d-no)"/>
+    <text class="not" x="385" y="287" text-anchor="middle">denied</text>
+    <text class="small" x="385" y="304" text-anchor="middle">no credential is ever created</text>
+
+    <path class="line hu" d="M385 130V74" marker-end="url(#a)"/>
+    <rect class="box" x="290" y="20" width="190" height="52" rx="10" style="stroke:var(--d-human)"/>
+    <text class="hut" x="385" y="43" text-anchor="middle">needs approval</text>
+    <text class="small" x="385" y="60" text-anchor="middle">a human signs one request</text>
+
+    <rect class="box" x="560" y="264" width="400" height="52" rx="10"/>
+    <text x="760" y="287" text-anchor="middle" font-weight="600">Signed, hash-chained audit log</text>
+    <text class="small" x="760" y="304" text-anchor="middle">every grant and denial; edits are detectable</text>
+    <path class="line" d="M715 200V262" marker-end="url(#a)"/>
+    <path class="line" d="M470 175L560 275" marker-end="url(#a)" style="stroke-dasharray:3 4"/>
+  </svg>
+  </div>
+  <div class="grid g3" style="margin-top:16px">
+    <div class="card"><span class="k">Policy</span><h3>Rules in a file</h3><p>Default-deny JSON policy. Deny beats approve, approve beats allow. Typos are errors, not silent holes.</p></div>
+    <div class="card"><span class="k">Credential</span><h3>Scoped and single-use</h3><p>An Ed25519 certificate bound to one exact command. The daemon checks it on every request and rejects replays, even after a restart.</p></div>
+    <div class="card"><span class="k">Evidence</span><h3>Tamper-evident log</h3><p>Each record is hashed to the previous one and signed. Edit or delete a line and the verifier points at it.</p></div>
+  </div>
+</div></section>
+
+<section id="demo"><div class="wrap">
+  <h2>What it looks like</h2>
+  <p class="sub">An abridged session from the repo's demo. The allowed restart is granted; an injected request for production credentials and a path trick are refused before any credential exists.</p>
+  <div class="two">
+<pre class="term"><span class="c"># a legitimate task</span>
+<span class="p">$</span> xgate-policy issue --policy policy.json \
+    sre-agent restart payments-service ca.key out
+<span class="g">POLICY GRANTED: sre-agent -> restart:payments-service
+  (cap=exec:/usr/local/bin/restart-payments-service,
+   ttl=60s, single-use, allowed by rule)</span>
+
+<span class="c"># the same agent, now prompt-injected</span>
+<span class="p">$</span> xgate-policy issue --policy policy.json \
+    sre-agent read /etc/prod-db.creds ca.key out
+<span class="r">POLICY DENIED: agent "sre-agent" may not
+  "read:/etc/prod-db.creds"
+  (no matching allow rule (default deny))</span>
+
+<span class="p">$</span> xgate-policy issue ... sre-agent restart ../../bin/sh ...
+<span class="r">POLICY DENIED: ... (resource is not a plain service name)</span></pre>
+<pre class="term"><span class="c"># risky action: a human has to sign off</span>
+<span class="p">$</span> xgate-policy issue --policy policy.json deploy-agent \
+    deploy payments-service ca.key out
+<span class="r">APPROVAL REQUIRED: deploy-agent deploy:payments-service
+  needs a human to approve request 9b4d471a87c7c142</span>
+
+<span class="p">$</span> xgate-policy approve request.json alice alice.approver.key
+<span class="c">  agent / action / reason shown, then signed</span>
+
+<span class="c"># check the evidence</span>
+<span class="p">$</span> xgate-policy verify-audit policy-audit.jsonl $CA_PUB
+<span class="g">audit OK: all signatures valid</span>
+<span class="c"># edit one line of the log, run it again:</span>
+<span class="r">TAMPERED OR CORRUPT: audit chain broken: line 3 ...</span></pre>
+  </div>
+  <p class="sub" style="margin-top:16px">There is also an experimental <a href="https://github.com/expe-rience/xgate/blob/main/docs/mcp.md">MCP server</a> so an agent can request one action as a tool, never a credential.</p>
+</div></section>
+
+<section id="limits"><div class="wrap">
+  <h2>Honest status</h2>
+  <div class="warn">
+    <h3>Read this before trusting it</h3>
+    xgate is pre-alpha and has had <strong>no independent security review</strong>. Known limits, in plain terms:
+    <ul>
+      <li>The policy language is simple: no conditions (time, host, arguments), no approval UI or notifications.</li>
+      <li>The CA private key sits in a file. In production it belongs in an HSM or Vault.</li>
+      <li>The audit hash chain can't detect the end of a log being cut off, or forgery by someone holding the signing key.</li>
+      <li>An approval proves a key-holder said yes, not that they understood. Keep the approver key off the issuing machine.</li>
+      <li>The MCP server is experimental and holds the CA key, so it is a trust boundary you must protect.</li>
+    </ul>
+    <p style="margin:12px 0 0">Full list: <a href="https://github.com/expe-rience/xgate/blob/main/docs/limitations.md">docs/limitations.md</a> and <a href="https://github.com/expe-rience/xgate/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+  </div>
+</div></section>
+
+<section id="roadmap"><div class="wrap">
+  <h2>Roadmap</h2>
+  <p class="sub">Gates matter more than dates. The next step is not more features, it's finding out whether this solves a real problem for people who build agents.</p>
+  <div class="tblwrap"><table>
+    <thead><tr><th>Phase</th><th>What</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Core</td><td>Scoped certificates, mutual auth, replay protection, QUIC with TCP fallback, Windows/Linux/macOS</td><td><span class="pill done">built</span></td></tr>
+      <tr><td>Policy engine</td><td>Policy from a file, human approval, tamper-evident audit, single-use enforcement</td><td><span class="pill done">built</span></td></tr>
+      <tr><td>MCP integration</td><td>Let an agent request one scoped action as a tool</td><td><span class="pill done">experimental</span></td></tr>
+      <tr><td>Validation</td><td>Talk to people running infrastructure agents; does this match a real problem?</td><td><span class="pill open">open</span></td></tr>
+      <tr><td>Trust</td><td>Independent design review, a funded security audit, one deep integration users ask for</td><td><span class="pill open">not started</span></td></tr>
+    </tbody></table></div>
+</div></section>
+
+<section id="join"><div class="wrap">
+  <h2>Help me test the idea</h2>
+  <p class="sub">If you build agents that deploy, restart or operate real infrastructure: does this match a problem you have, and what would you need that's missing? Critical design feedback is the most useful kind.</p>
+  <div class="cta">
+    <a class="btn" href="https://github.com/expe-rience/xgate/issues/new?template=agent_feedback.md">Share feedback</a>
+    <a class="btn ghost" href="https://github.com/expe-rience/xgate">Read the code</a>
+    <a class="btn ghost" href="https://github.com/expe-rience/xgate/blob/main/docs/approvals.md">How approvals work</a>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <span>xgate by <a href="https://github.com/expe-rience">Ankit Kumar Sharma</a>. Open source, pre-alpha.</span>
+  <span><a href="https://github.com/expe-rience/xgate">Source</a> · <a href="https://github.com/expe-rience/xgate/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/expe-rience/xgate/blob/main/docs/limitations.md">Limitations</a></span>
+</div></footer>
+</body>
+</html>
